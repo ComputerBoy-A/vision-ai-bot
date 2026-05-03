@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>VISION.AI — Camera Intelligence</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --hud:#00E5FF;--hud2:#FF6B35;
+  --border:rgba(0,229,255,0.22);
+  --text:#E0F7FA;--muted:#607D8B;--radius:6px;
+}
+html,body{height:100%;background:#050A0F;font-family:'Courier New',monospace;color:var(--text);overflow:hidden}
+.app{display:grid;grid-template-columns:1fr 360px;height:100vh}
+.left{display:flex;flex-direction:column;border-right:1px solid var(--border)}
+.right{display:flex;flex-direction:column;background:#060C12}
+
+.hud-header{padding:10px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px;background:rgba(0,229,255,0.02)}
+.logo{font-size:12px;letter-spacing:4px;color:var(--hud);font-weight:700}
+.badge{font-size:9px;letter-spacing:2px;color:var(--muted);border:1px solid var(--border);padding:2px 8px;border-radius:3px}
+.status-wrap{display:flex;align-items:center;gap:7px;margin-left:auto}
+.status-dot{width:7px;height:7px;border-radius:50%;background:#607D8B;transition:all 0.4s}
+.status-text{font-size:10px;color:var(--muted);letter-spacing:1px}
+
+.cam-wrap{flex:1;position:relative;overflow:hidden;background:#02060A}
+#camFeed{width:100%;height:100%;object-fit:cover;display:none}
+.cam-placeholder{width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px}
+.cam-placeholder svg{opacity:0.12;color:var(--hud)}
+.cam-placeholder p{font-size:11px;letter-spacing:3px;color:var(--muted)}
+.cam-placeholder small{font-size:10px;color:#37474F;letter-spacing:1px}
+
+.scan-line{position:absolute;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,transparent,var(--hud),transparent);opacity:0;pointer-events:none;transition:opacity 0.5s}
+.scan-line.on{opacity:0.45;animation:scan 3.5s linear infinite}
+@keyframes scan{0%{top:0%}100%{top:100%}}
+
+.corner{position:absolute;width:22px;height:22px;border-color:var(--hud);border-style:solid;opacity:0.35;transition:opacity 0.4s}
+.corner.on{opacity:0.85}
+.c-tl{top:10px;left:10px;border-width:2px 0 0 2px}
+.c-tr{top:10px;right:10px;border-width:2px 2px 0 0}
+.c-bl{bottom:10px;left:10px;border-width:0 0 2px 2px}
+.c-br{bottom:10px;right:10px;border-width:0 2px 2px 0}
+.hud-info{position:absolute;top:14px;right:36px;font-size:9px;color:var(--hud);opacity:0.5;letter-spacing:1px;pointer-events:none}
+.hud-mode{position:absolute;bottom:14px;left:14px;font-size:9px;color:var(--hud2);opacity:0.6;letter-spacing:2px;pointer-events:none}
+canvas{display:none}
+
+.cam-controls{padding:10px 14px;border-top:1px solid var(--border);display:flex;gap:8px;background:rgba(0,0,0,0.45)}
+.btn{padding:8px 16px;border:1px solid var(--border);background:transparent;color:var(--text);font-family:'Courier New',monospace;font-size:11px;letter-spacing:1px;border-radius:var(--radius);cursor:pointer;transition:all 0.2s;white-space:nowrap}
+.btn:hover:not(:disabled){border-color:var(--hud);color:var(--hud);background:rgba(0,229,255,0.07)}
+.btn:disabled{opacity:0.3;cursor:not-allowed}
+.btn.on{border-color:var(--hud);color:var(--hud);background:rgba(0,229,255,0.1)}
+.btn-cap{background:rgba(255,107,53,0.07);border-color:rgba(255,107,53,0.35);color:#FF8A60;flex:1}
+.btn-cap:hover:not(:disabled){background:rgba(255,107,53,0.16)!important;border-color:var(--hud2)!important;color:var(--hud2)!important}
+
+.panel-header{padding:10px 16px;border-bottom:1px solid var(--border);font-size:10px;letter-spacing:2px;color:var(--hud);background:rgba(0,229,255,0.015)}
+.mode-tabs{display:flex;border-bottom:1px solid var(--border)}
+.tab{flex:1;padding:8px 4px;font-size:10px;letter-spacing:1px;border:none;border-right:1px solid var(--border);cursor:pointer;background:transparent;color:var(--muted);font-family:'Courier New',monospace;transition:all 0.2s}
+.tab:last-child{border-right:none}
+.tab:hover{color:var(--text);background:rgba(255,255,255,0.02)}
+.tab.on{background:rgba(0,229,255,0.08);color:var(--hud)}
+
+.chat-area{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px;scrollbar-width:thin;scrollbar-color:rgba(0,229,255,0.18) transparent}
+.chat-area::-webkit-scrollbar{width:4px}
+.chat-area::-webkit-scrollbar-thumb{background:rgba(0,229,255,0.18);border-radius:2px}
+.msg{padding:10px 13px;border-radius:var(--radius);font-size:12px;line-height:1.65;word-break:break-word}
+.lbl{font-size:8px;letter-spacing:2px;margin-bottom:5px}
+.msg-u{background:rgba(0,229,255,0.05);border:1px solid rgba(0,229,255,0.17)}
+.msg-u .lbl{color:var(--hud)}
+.msg-u .body{color:#B2EBF2}
+.msg-a{background:rgba(255,107,53,0.05);border:1px solid rgba(255,107,53,0.17)}
+.msg-a .lbl{color:var(--hud2)}
+.msg-a .body{color:#FFE0CC;white-space:pre-wrap}
+.sys{font-size:10px;letter-spacing:1px;color:var(--muted);text-align:center;padding:3px 0}
+.thumb{margin-top:7px}
+.thumb img{width:64px;height:48px;object-fit:cover;border-radius:3px;border:1px solid var(--border);opacity:0.75}
+.thinking{background:rgba(255,107,53,0.05);border:1px solid rgba(255,107,53,0.17);padding:10px 13px;border-radius:var(--radius);display:flex;align-items:center;gap:8px;font-size:11px;color:var(--muted)}
+.dots span{display:inline-block;width:5px;height:5px;background:var(--hud);border-radius:50%;margin:0 2px;animation:blink 1.2s infinite}
+.dots span:nth-child(2){animation-delay:.2s}
+.dots span:nth-child(3){animation-delay:.4s}
+@keyframes blink{0%,100%{opacity:.12}50%{opacity:1}}
+
+.input-area{padding:12px 14px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:8px;background:rgba(0,0,0,0.28)}
+.snap-row{display:none;align-items:center;gap:8px;padding:7px 10px;background:rgba(255,107,53,0.06);border:1px solid rgba(255,107,53,0.22);border-radius:var(--radius)}
+.snap-row.on{display:flex}
+.snap-row img{width:44px;height:33px;object-fit:cover;border-radius:3px;border:1px solid rgba(255,107,53,0.28)}
+.snap-lbl{font-size:9px;letter-spacing:2px;color:var(--hud2);flex:1}
+.clr{background:transparent;border:none;color:var(--muted);cursor:pointer;font-size:16px;line-height:1;padding:0 4px}
+.clr:hover{color:var(--hud2)}
+.input-row{display:flex;gap:7px;align-items:flex-end}
+#qInput{flex:1;background:rgba(255,255,255,0.03);border:1px solid var(--border);color:var(--text);font-family:'Courier New',monospace;font-size:12px;padding:9px 11px;border-radius:var(--radius);outline:none;resize:none;min-height:38px;max-height:90px;line-height:1.4}
+#qInput:focus{border-color:rgba(0,229,255,0.42);background:rgba(0,229,255,0.02)}
+#qInput::placeholder{color:#37474F}
+.send{background:rgba(0,229,255,0.08);border:1px solid var(--hud);color:var(--hud);width:38px;height:38px;font-size:18px;border-radius:var(--radius);cursor:pointer;transition:all 0.2s;flex-shrink:0;display:flex;align-items:center;justify-content:center}
+.send:hover:not(:disabled){background:rgba(0,229,255,0.18)}
+.send:disabled{opacity:0.22;cursor:not-allowed}
+.hint{font-size:9px;color:#37474F;letter-spacing:1px}
+.powered{font-size:9px;color:#263238;letter-spacing:1px;text-align:center;padding:4px 0}
+
+@media(max-width:760px){
+  .app{grid-template-columns:1fr;grid-template-rows:52vh 48vh}
+  .left{border-right:none;border-bottom:1px solid var(--border)}
+  .right{min-height:0}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- CAMERA SIDE -->
+  <div class="left">
+    <div class="hud-header">
+      <span class="logo">VISION.AI</span>
+      <span class="badge">FREE</span>
+      <div class="status-wrap">
+        <div class="status-dot" id="sDot"></div>
+        <span class="status-text" id="sTxt">STANDBY</span>
+      </div>
+    </div>
+
+    <div class="cam-wrap">
+      <div class="cam-placeholder" id="camPH">
+        <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2">
+          <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
+          <circle cx="12" cy="13" r="4"/>
+        </svg>
+        <p>CAMERA OFFLINE</p>
+        <small>CLICK START CAMERA BELOW</small>
+      </div>
+      <video id="vid" autoplay playsinline muted></video>
+      <div class="scan-line" id="sl"></div>
+      <div class="corner c-tl" id="c1"></div>
+      <div class="corner c-tr" id="c2"></div>
+      <div class="corner c-bl" id="c3"></div>
+      <div class="corner c-br" id="c4"></div>
+      <div class="hud-info" id="hInfo"></div>
+      <div class="hud-mode" id="hMode"></div>
+    </div>
+    <canvas id="cv"></canvas>
+
+    <div class="cam-controls">
+      <button class="btn" id="btnCam" style="flex:1" onclick="toggleCam()">[ START CAMERA ]</button>
+      <button class="btn btn-cap" id="btnCap" onclick="capture()" disabled>[ CAPTURE ]</button>
+    </div>
+  </div>
+
+  <!-- ANALYSIS SIDE -->
+  <div class="right">
+    <div class="panel-header">// ANALYSIS PANEL</div>
+    <div class="mode-tabs">
+      <button class="tab on" id="t-general" onclick="setMode('general')">GENERAL</button>
+      <button class="tab" id="t-academic" onclick="setMode('academic')">ACADEMIC</button>
+      <button class="tab" id="t-describe" onclick="setMode('describe')">AUTO-DESC</button>
+    </div>
+    <div class="chat-area" id="chat">
+      <div class="sys">── VISION AI READY ──</div>
+      <div class="sys">START CAMERA → CAPTURE → ASK ANYTHING</div>
+      <div class="sys">NO API KEY NEEDED · POWERED BY GROQ</div>
+    </div>
+    <div class="input-area">
+      <div class="snap-row" id="snapRow">
+        <img id="snapImg" src="" alt="frame"/>
+        <span class="snap-lbl">FRAME CAPTURED</span>
+        <button class="clr" onclick="clearSnap()">✕</button>
+      </div>
+      <div class="input-row">
+        <textarea id="qInput" placeholder="Ask about what you see..." onkeydown="onKey(event)" oninput="onTyping()"></textarea>
+        <button class="send" id="btnSend" onclick="send()" disabled>↑</button>
+      </div>
+      <div class="hint">ENTER to send &nbsp;·&nbsp; SHIFT+ENTER for new line</div>
+    </div>
+    <div class="powered">VISION.AI · LLAMA 4 SCOUT VISION · FREE TO USE</div>
+  </div>
+</div>
+
+<script>
+let stream=null, snap=null, mode='general', busy=false, camOn=false;
+const vid=document.getElementById('vid'),cv=document.getElementById('cv');
+const chat=document.getElementById('chat'),qIn=document.getElementById('qInput');
+const btnSend=document.getElementById('btnSend'),btnCap=document.getElementById('btnCap');
+const snapRow=document.getElementById('snapRow'),snapImg=document.getElementById('snapImg');
+
+const sys={
+  general:"You are VISION.AI, a visual intelligence system. Analyze images precisely — identify objects, text, scenes, activities. Answer questions about what you see clearly and concisely.",
+  academic:"You are VISION.AI Academic Solver. Identify the subject, solve step-by-step with clear reasoning, state the final answer prominently. Handle math, science, history, literature, coding, and more.",
+  describe:"You are VISION.AI Auto-Descriptor. Describe the scene in 4-6 sentences: key objects, visible text, people (general descriptions only), setting, and anything notable."
+};
+
+function setDot(color,txt){
+  const d=document.getElementById('sDot'),t=document.getElementById('sTxt');
+  d.style.cssText=`width:7px;height:7px;border-radius:50%;background:${color};box-shadow:0 0 7px ${color};transition:all 0.4s`;
+  t.textContent=txt; t.style.color=color==='#607D8B'?'var(--muted)':color;
+}
+
+function setMode(m){
+  mode=m;
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('on'));
+  document.getElementById('t-'+m).classList.add('on');
+  document.getElementById('hMode').textContent='MODE: '+m.toUpperCase();
+  if(m==='describe'&&camOn) setTimeout(capture,200);
+}
+
+async function toggleCam(){
+  if(camOn){stopCam();return;}
+  setDot('#FFB300','CONNECTING...');
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({video:{width:{ideal:1280},height:{ideal:720}},audio:false});
+    vid.srcObject=stream; await vid.play();
+    vid.style.display='block';
+    document.getElementById('camPH').style.display='none';
+    document.getElementById('sl').classList.add('on');
+    ['c1','c2','c3','c4'].forEach(id=>document.getElementById(id).classList.add('on'));
+    camOn=true; btnCap.disabled=false;
+    document.getElementById('btnCam').textContent='[ STOP CAMERA ]';
+    document.getElementById('btnCam').classList.add('on');
+    document.getElementById('hMode').textContent='MODE: '+mode.toUpperCase();
+    setDot('#00FF88','LIVE'); addSys('CAMERA ACTIVE — READY FOR ANALYSIS');
+    hudLoop();
+    if(mode==='describe') setTimeout(capture,600);
+  }catch(e){
+    setDot('#FF4444','DENIED');
+    addSys('ERROR: Camera permission denied. Allow access & refresh.');
+  }
+}
+
+function stopCam(){
+  if(stream) stream.getTracks().forEach(t=>t.stop());
+  vid.style.display='none'; vid.srcObject=null;
+  document.getElementById('camPH').style.display='flex';
+  document.getElementById('sl').classList.remove('on');
+  ['c1','c2','c3','c4'].forEach(id=>document.getElementById(id).classList.remove('on'));
+  camOn=false; snap=null; btnCap.disabled=true;
+  document.getElementById('btnCam').textContent='[ START CAMERA ]';
+  document.getElementById('btnCam').classList.remove('on');
+  snapRow.classList.remove('on');
+  document.getElementById('hInfo').textContent='';
+  document.getElementById('hMode').textContent='';
+  setDot('#607D8B','STANDBY');
+}
+
+function hudLoop(){
+  if(!camOn) return;
+  const t=new Date().toTimeString().split(' ')[0];
+  document.getElementById('hInfo').textContent=`${t}  ${vid.videoWidth||'--'}×${vid.videoHeight||'--'}`;
+  setTimeout(hudLoop,1000);
+}
+
+function getFrame(quality=0.88){
+  if(!vid.videoWidth) return null;
+  cv.width=vid.videoWidth; cv.height=vid.videoHeight;
+  cv.getContext('2d').drawImage(vid,0,0);
+  return cv.toDataURL('image/jpeg',quality).replace(/^data:image\/\w+;base64,/,'');
+}
+
+function capture(){
+  if(!camOn) return;
+  const b64=getFrame();
+  if(!b64) return;
+  snap=b64;
+  snapImg.src='data:image/jpeg;base64,'+b64;
+  snapRow.classList.add('on');
+  setDot('#00E5FF','FRAME LOCKED');
+  if(mode==='describe') doAnalyze('Describe everything visible in this image.',b64);
+}
+
+function clearSnap(){
+  snap=null; snapRow.classList.remove('on');
+  if(camOn) setDot('#00FF88','LIVE');
+}
+
+function onKey(e){if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();if(!btnSend.disabled) send();}}
+function onTyping(){
+  btnSend.disabled=qIn.value.trim()===''||busy;
+  qIn.style.height='auto';
+  qIn.style.height=Math.min(qIn.scrollHeight,90)+'px';
+}
+
+function send(){
+  const q=qIn.value.trim(); if(!q||busy) return;
+  const img=snap||(camOn?getFrame(0.82):null);
+  addMsg('u',q,snap?'data:image/jpeg;base64,'+snap:null);
+  qIn.value=''; qIn.style.height='auto'; btnSend.disabled=true;
+  doAnalyze(q,img);
+}
+
+async function doAnalyze(query,imgB64){
+  if(busy) return;
+  busy=true; setDot('#FF6B35','ANALYZING...');
+  const thinking=addThinking();
+  try{
+    const body={message:query, mode};
+    if(imgB64) body.imageBase64=imgB64;
+    const res=await fetch('/api/analyze',{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify(body)
+    });
+    const data=await res.json();
+    thinking.remove();
+    if(data.reply) addMsg('a',data.reply);
+    else addMsg('a','Error: '+(data.error||'Unknown error'));
+    setDot(camOn?'#00FF88':'#607D8B',camOn?'LIVE':'STANDBY');
+  }catch(e){
+    thinking.remove();
+    addSys('SERVER ERROR — IS THE BACKEND RUNNING?');
+    setDot('#FF4444','ERROR');
+  }
+  busy=false; clearSnap(); onTyping();
+}
+
+function addSys(t){
+  const d=document.createElement('div'); d.className='sys';
+  d.textContent='── '+t+' ──'; chat.appendChild(d);
+  chat.scrollTop=chat.scrollHeight;
+}
+
+function addMsg(role,text,thumb){
+  const w=document.createElement('div');
+  w.className='msg '+(role==='u'?'msg-u':'msg-a');
+  const l=document.createElement('div'); l.className='lbl';
+  l.textContent=role==='u'?'YOU':'VISION AI';
+  const b=document.createElement('div'); b.className='body';
+  b.textContent=text; w.appendChild(l); w.appendChild(b);
+  if(thumb){const tw=document.createElement('div');tw.className='thumb';const im=document.createElement('img');im.src=thumb;tw.appendChild(im);w.appendChild(tw);}
+  chat.appendChild(w); chat.scrollTop=chat.scrollHeight; return w;
+}
+
+function addThinking(){
+  const d=document.createElement('div'); d.className='thinking';
+  d.innerHTML=`<span style="font-size:8px;letter-spacing:2px;color:#FF6B35">VISION AI</span> &nbsp; ANALYZING <div class="dots"><span></span><span></span><span></span></div>`;
+  chat.appendChild(d); chat.scrollTop=chat.scrollHeight; return d;
+}
+</script>
+</body>
+</html>
